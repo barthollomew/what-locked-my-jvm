@@ -2,30 +2,47 @@
 
 Your Java service is slow or frozen in production. If you restart it to add profiling flags you lose the bug.
 
-`what-locked-my-jvm` (built as `wattom.jar`) is a hot-attach diagnostic agent for Java 21. You do not need to restart your service. You do not need pre-configured flags.
+`what-locked-my-jvm` (built as `wattom.jar`) is a hot-attach diagnostic agent for Java 21. You do not need to restart your service or pass startup flags.
 
-Build the self-contained JAR and point it at a running Java process ID:
+WATTOM attaches to a live JVM and opens a terminal dashboard showing CPU usage, heap pools, TLAB allocation rates, thread deadlocks, pinned Java 21 virtual threads, and per-method p99 latency via `--trace`. Press Ctrl+C to detach and revert all instrumentation cleanly.
+
+## Quickstart (Prebuilt Release)
+
+Download `wattom.jar` from the [`v1.0.0` release](https://github.com/barthollomew/what-locked-my-jvm/releases/tag/v1.0.0) and attach it to any Java 21 process:
+
+```bash
+curl -LO https://github.com/barthollomew/what-locked-my-jvm/releases/download/v1.0.0/wattom.jar
+java -jar wattom.jar --pid <PID>
+```
+
+Want to try it right now without a target app? `wattom.jar` bundles three chaos workloads (`NestedLockWorkload`, `PinningWorkload`, `CpuBurnWorkload`). Launch one and attach with method tracing:
+
+```bash
+java -cp wattom.jar io.wattom.workloads.NestedLockWorkload &
+java -jar wattom.jar --pid $! --trace io.wattom.workloads.NestedLockWorkload#acquireNested
+```
+
+### Build from Source
 
 ```bash
 ./gradlew shadowJar
-java -jar build/libs/wattom.jar --pid 12345
+java -jar build/libs/wattom.jar --pid <PID>
 ```
 
-WATTOM attaches instantly. It opens a live terminal dashboard showing CPU usage, memory allocation rates, deadlocked threads, and pinned Java 21 virtual threads. You can also trace p99 latency on any method using `--trace com.example.OrderService#process`.
+## Live Dashboard Output
 
-Press Ctrl+C to detach. All code instrumentation reverts and sockets clean up safely.
-
-## Live Dashboard Preview
+Captured from attaching to `NestedLockWorkload`:
 
 ```text
-== WATTOM ========================================================
-CPU       JVM 42%   [###########              ]  Machine 65%
-G1 Eden   [######                   ]   128MB / 512MB
-G1 Old    [############             ]  1024MB / 2048MB
-Pinned VT count=2    starvation=25.0%  carriers=8
-Alloc     4.2MB/sec
+== WATTOM ==========================================================================================
+CPU       JVM 0  %  [                         ]  Machine 2  %
+G1        [#########################]    24MB / 80  MB
+G1        [#########################]     3MB / 8   MB
+G1        [                         ]     1MB / 15976MB
+Pinned VT count=29   starvation=100.0%  carriers=15
+Alloc     0B/sec
 Tracer
-  com.example.OrderService#process: count=1280 p99=4.8ms
+  io.wattom.workloads.NestedLockWorkload#acquireNested: count=260 p99=100.3ms
 ```
 
 ## How It Works
